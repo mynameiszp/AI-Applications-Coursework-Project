@@ -1,6 +1,7 @@
 import os
 import time
 import torch, torchvision
+import numpy as np
 
 from src import engine
 from src.model import Net
@@ -36,6 +37,13 @@ def train_model(dataset_name,
     else:
         device = torch.device('cpu')
     print(f"Using device: {device}")
+
+    # Create balanced subset: 625 per class before train-val split
+    rng = np.random.default_rng(seed)
+    y = np.array(dataset.targets)
+    idx = np.concatenate([rng.choice(np.where(y == c)[0], 625, replace=False)
+                          for c in range(10)])
+    dataset = torch.utils.data.Subset(dataset, idx.tolist())
 
     # Create train-val split
     train_size = int(0.8 * len(dataset))
