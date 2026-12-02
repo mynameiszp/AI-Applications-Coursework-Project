@@ -1,11 +1,3 @@
-"""
-Feel free to replace this code with your own model training code. 
-This is just a simple example to get you started.
-
-This training script uses imports relative to the project root directory.
-To run this training script with uv, ensure you're in the project root directory
-and execute: uv run -m submission.fashion_training
-"""
 import os
 import torch, torchvision
 
@@ -13,14 +5,14 @@ from src import engine
 from src.model import Net
 
 
-def train_fashion_model(fashion_mnist, 
-                        n_epochs, 
-                        batch_size=32,
-                        learning_rate=0.001,
-                        USE_GPU=False,
-                        seed=None,
-                        model_kwargs=None,
-                        return_state_dict_only=True,):
+def train_model(dataset,
+                n_epochs,
+                batch_size=32,
+                learning_rate=0.001,
+                USE_GPU=False,
+                seed=None,
+                model_kwargs=None,
+                return_state_dict_only=True,):
     """
     You can modify the contents of this function as needed, but DO NOT CHANGE the arguments,
     the function name, or the return value when return_state_dict_only=True, as this will be called during marking!
@@ -39,16 +31,16 @@ def train_fashion_model(fashion_mnist,
     print(f"Using device: {device}")
 
     # Create train-val split
-    train_size = int(0.8 * len(fashion_mnist))
-    val_size = len(fashion_mnist) - train_size
-    train_split, val_split = torch.utils.data.random_split(fashion_mnist, [train_size, val_size])
+    train_size = int(0.8 * len(dataset))
+    val_size = len(dataset) - train_size
+    train_split, val_split = torch.utils.data.random_split(dataset, [train_size, val_size])
 
     # Create datasets with transforms. You may wish to apply different transforms to the training and validation datasets
-    train_data = engine.SubsetWithTransform(fashion_mnist, train_split.indices, get_transforms('train'))
-    val_data = engine.SubsetWithTransform(fashion_mnist, val_split.indices, get_transforms('eval'))
+    train_data = engine.SubsetWithTransform(dataset, train_split.indices, get_transforms('train'))
+    val_data = engine.SubsetWithTransform(dataset, val_split.indices, get_transforms('eval'))
 
     train_eval_data = engine.SubsetWithTransform(
-        fashion_mnist, train_split.indices, get_transforms('eval')
+        dataset, train_split.indices, get_transforms('eval')
     )
     train_eval_loader = torch.utils.data.DataLoader(
         train_eval_data, batch_size=batch_size, shuffle=False
@@ -149,26 +141,18 @@ def get_transforms(mode='train'):
 
 
 def load_training_data():
-    # Load FashionMNIST dataset
-    # Do not change the dataset or its parameters
-    print("Loading Fashion-MNIST dataset...")
-    fashion_mnist = torchvision.datasets.FashionMNIST(
+    print("Loading CIFAR10 dataset...")
+    cifar_10 = torchvision.datasets.CIFAR10(
         root="./data",
         train=True,
         download=True,
     )
-    # We load in data as the raw PIL images - recommended to have a look in visualise_dataset.ipynb! 
-    return fashion_mnist
+    return cifar_10
 
 
 def main():
-    # example usage
-    # you could create a separate file that calls train_fashion_model with different parameters
-    # or modify this as needed to add cross-validation, hyperparameter tuning, etc.
-    fashion_mnist = load_training_data()
-
-    # Train model
-    model_weights = train_fashion_model(fashion_mnist, n_epochs=100, seed=42) # TODO: uncomment later
+    cifar_10 = load_training_data()
+    model_weights = train_model(cifar_10, n_epochs=100, seed=42)
 
     # Save model weights
     # However you tune and evaluate your model, make sure to save the final weights 
