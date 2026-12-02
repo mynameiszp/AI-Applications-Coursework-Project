@@ -222,3 +222,5 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 data/cifar-10-python.tar.gz
+.idea/AI_Application_Coursework_Project.iml
+.idea/misc.xml
