@@ -11,13 +11,13 @@ class Dataset(Enum):
     CIFAR_10 = 1,
     ICUB_WORLD = 2
 
-def train_model(dataset,
+def train_model(dataset_name,
+                dataset,
                 n_epochs,
                 batch_size=32,
                 learning_rate=0.001,
                 USE_GPU=False,
                 seed=None,
-                model_kwargs=None,
                 return_state_dict_only=True,
                 kwargs = None):
     """
@@ -113,9 +113,13 @@ def train_model(dataset,
         raise ValueError("Training must run for at least one epoch.")
 
     model.load_state_dict(best_weights)
-    log_result("results.csv", "cifar10", "cnn",
-               {"lr": learning_rate, "batch_size": batch_size},
-               seed, best_val_accuracy, train_time=time.time() - start)
+
+    n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    params = {"conv_channels": "24-48-96",
+              "dropout": kwargs.get("dropout", 0), "n_params": n_params, "lr": learning_rate, "batch_size": batch_size}
+
+    log_result("results.csv", dataset_name, "cnn", params,
+               seed, best_epoch, best_val_accuracy, train_time=time.time() - start)
     print(
         f"best val accuracy={best_val_accuracy:.4f} "
         f"at epoch {best_epoch}"
@@ -176,7 +180,7 @@ def get_dataset_kwargs(dataset_name):
 def main():
     dataset_name = Dataset.CIFAR_10
     training_data = load_training_data(dataset_name)
-    model_weights = train_model(training_data, n_epochs=1, seed=42, kwargs=get_dataset_kwargs(dataset_name))
+    model_weights = train_model(dataset_name, training_data, n_epochs=100, seed=42, kwargs=get_dataset_kwargs(dataset_name))
 
     # Save model weights
     # However you tune and evaluate your model, make sure to save the final weights 

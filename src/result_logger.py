@@ -16,8 +16,8 @@ from datetime import datetime
 import pandas as pd
 
 
-def log_result(csv_path, dataset, method, params, seed,
-               val_acc, test_acc=None, train_time=None):
+def log_result(csv_path, dataset, method, params, seed, best_epoch,
+               best_val_acc, test_acc=None, train_time=None):
     """Append one run to the CSV. Creates the file if it doesn't exist.
 
     params: dict of the hyperparameters for this run, e.g.
@@ -31,7 +31,8 @@ def log_result(csv_path, dataset, method, params, seed,
         "method": method,
         "seed": seed,
         **params,                      # unpack hyperparameters into columns
-        "val_acc": val_acc,
+        "best_epoch": best_epoch,
+        "best_val_acc": best_val_acc,
         "test_acc": test_acc,
         "train_time_s": train_time,
     }
