@@ -4,11 +4,11 @@ import torch.nn.functional as F  # useful stateless functions
 
 
 class Net(nn.Module):
-    def __init__(self, input_size=28*28, hidden_size=128, num_classes=10):
+    def __init__(self, input_channels = 1, num_classes=10, dropout=0.1):
         super(Net, self).__init__()
 
         self.features = nn.Sequential(
-            nn.Conv2d(1, 24, kernel_size=3, padding=1),
+            nn.Conv2d(input_channels, 24, kernel_size=3, padding=1),
             nn.BatchNorm2d(24),
             nn.ReLU(),
 
@@ -29,7 +29,7 @@ class Net(nn.Module):
             nn.Flatten(),
             nn.Linear(96 * 2 * 2, 96),
             nn.ReLU(),
-            nn.Dropout(0.1),
+            nn.Dropout(dropout),
             nn.Linear(96, num_classes)
         )
 

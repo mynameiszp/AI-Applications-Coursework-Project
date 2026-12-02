@@ -1,9 +1,15 @@
 import os
+import time
 import torch, torchvision
 
 from src import engine
 from src.model import Net
+from src.result_logger import log_result
+from enum import Enum
 
+class Dataset(Enum):
+    CIFAR_10 = 1,
+    ICUB_WORLD = 2
 
 def train_model(dataset,
                 n_epochs,
@@ -12,7 +18,8 @@ def train_model(dataset,
                 USE_GPU=False,
                 seed=None,
                 model_kwargs=None,
-                return_state_dict_only=True,):
+                return_state_dict_only=True,
+                kwargs = None):
     """
     You can modify the contents of this function as needed, but DO NOT CHANGE the arguments,
     the function name, or the return value when return_state_dict_only=True, as this will be called during marking!
@@ -57,7 +64,7 @@ def train_model(dataset,
                                              )
 
     # Initialize model, loss function, and optimizer
-    model = Net(**(model_kwargs or {}))
+    model = Net(**kwargs)
     model.to(device)
     criterion = torch.nn.CrossEntropyLoss()
     criterion.to(device)
@@ -71,6 +78,7 @@ def train_model(dataset,
     best_weights = None
     epochs_without_improvement = 0
     patience = 8
+    start = time.time()
 
     for epoch in range(n_epochs):
         train_loss = engine.train(model, train_loader, criterion, optimizer, device)
@@ -105,6 +113,9 @@ def train_model(dataset,
         raise ValueError("Training must run for at least one epoch.")
 
     model.load_state_dict(best_weights)
+    log_result("results.csv", "cifar10", "cnn",
+               {"lr": learning_rate, "batch_size": batch_size},
+               seed, best_val_accuracy, train_time=time.time() - start)
     print(
         f"best val accuracy={best_val_accuracy:.4f} "
         f"at epoch {best_epoch}"
@@ -140,24 +151,37 @@ def get_transforms(mode='train'):
     return tfs
 
 
-def load_training_data():
-    print("Loading CIFAR10 dataset...")
-    cifar_10 = torchvision.datasets.CIFAR10(
-        root="./data",
-        train=True,
-        download=True,
-    )
-    return cifar_10
+def load_training_data(dataset_name):
+    print(f"Loading {dataset_name} dataset...")
+    dataset = None
+    match dataset_name:
+        case Dataset.CIFAR_10:
+            dataset = torchvision.datasets.CIFAR10(
+                root="./data",
+                train=True,
+                download=True,
+            )
+        case _:
+            print(f"Failed to load {dataset_name} dataset...")
+    # TODO: add Dataset.ICUB_WORLD later
+    return dataset
 
+def get_dataset_kwargs(dataset_name):
+    match dataset_name:
+        case Dataset.CIFAR_10:
+            return {"input_channels": 3, "num_classes": 10}
+        # TODO: add Dataset.ICUB_WORLD later
+    return None
 
 def main():
-    cifar_10 = load_training_data()
-    model_weights = train_model(cifar_10, n_epochs=100, seed=42)
+    dataset_name = Dataset.CIFAR_10
+    training_data = load_training_data(dataset_name)
+    model_weights = train_model(training_data, n_epochs=1, seed=42, kwargs=get_dataset_kwargs(dataset_name))
 
     # Save model weights
     # However you tune and evaluate your model, make sure to save the final weights 
     # to submission/model_weights.pth before submission!
-    model_save_path = os.path.join('submission', 'model_weights.pth')
+    model_save_path = os.path.join('src', 'model_weights.pth')
     torch.save(model_weights, f=model_save_path)
 
 if __name__ == "__main__":
