@@ -44,9 +44,9 @@ BASELINE = {
 
 # The hyperparameters to explore and their values (choose and justify your own)
 SEARCH_SPACE = {
-    "learning_rate": [5e-4, 1e-3, 5e-3],
-    "weight_decay": [1e-4, 5e-4, 1e-3],
-    "dropout": [0.0, 0.2, 0.4],
+    "learning_rate": [1e-3, 5e-3],   # baseline + lr 0.005
+    "weight_decay": [5e-4],          # baseline only (kept so the column shows)
+    "dropout": [0.0, 0.2],           # baseline + dropout 0.2
 }
 
 SEEDS = [42]
