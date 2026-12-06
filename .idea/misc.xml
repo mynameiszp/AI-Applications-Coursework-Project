@@ -3,5 +3,5 @@
   <component name="Black">
     <option name="sdkName" value="Python 3.12 (AI_Application_Coursework_Project)" />
   </component>
-  <component name="ProjectRootManager" version="2" project-jdk-name="Python 3.14 virtualenv at ~/PycharmProjects/used-cars-price-predictor/.venv" project-jdk-type="Python SDK" />
+  <component name="ProjectRootManager" version="2" project-jdk-name="Python 3.12 virtualenv at ~/PycharmProjects/ml-coursework/.venv" project-jdk-type="Python SDK" />
 </project>
