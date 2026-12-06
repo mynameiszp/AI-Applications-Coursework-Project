@@ -1,169 +1,183 @@
+"""
+Hyperparameter search for the CNN defined in training.py / src/model.py.
+
+YOU choose the hyperparameters and their values in SEARCH_SPACE below
+(and justify them in the report). This script only runs the experiments
+and records the results so you can analyse and plot them yourself.
+
+Modes:
+  ofat  - one-factor-at-a-time: vary one hyperparameter, keep the rest at BASELINE
+          (3 params x 3 values = 7 unique runs per seed)
+  grid  - full grid: every combination (3 x 3 x 3 = 27 runs per seed)
+
+Usage:
+  python hyperparameter_search.py                      # ofat, settings below
+  python hyperparameter_search.py --mode grid
+  python hyperparameter_search.py --epochs 15 --seeds 42 43 44
+  python hyperparameter_search.py --summary            # only print the results table
+
+Results are appended to hp_results/runs.jsonl (one JSON line per run, incl.
+per-epoch curves). Finished runs are skipped, so you can stop and resume.
+"""
+import argparse
+import itertools
+import json
 import os
-from statistics import median
+import statistics
+import time
 
-import numpy as np
-import torch
-from sklearn.model_selection import StratifiedKFold
+from src.training import train_model, load_training_data, get_dataset_kwargs, Dataset
 
-from submission import engine
-from submission.fashion_model import Net
-from submission.fashion_training import get_transforms, load_training_data
+# ---------------------------------------------------------------------------
+# Settings - edit these
+# ---------------------------------------------------------------------------
+DATASET = Dataset.CIFAR_10
+
+# Values used for every hyperparameter that is not being varied
+BASELINE = {
+    "learning_rate": 1e-3,
+    "batch_size": 128,
+    "weight_decay": 5e-4,
+    "label_smoothing": 0.1,
+    "dropout": 0.0,
+}
+
+# The hyperparameters to explore and their values (choose and justify your own)
+SEARCH_SPACE = {
+    "learning_rate": [5e-4, 1e-3, 5e-3],
+    "weight_decay": [1e-4, 5e-4, 1e-3],
+    "dropout": [0.0, 0.2, 0.4],
+}
+
+SEEDS = [42]
+N_EPOCHS = 70          # shorter than the final run, to keep the search affordable
+OUT_DIR = "hp_results"
+
+# These keys are passed to Net(**kwargs); everything else goes to train_model()
+MODEL_KWARGS = {"dropout"}
 
 
-class CrossValidatedSearch:
-    def __init__(self,
-        dataset,
-        configs,
-        n_splits=5,
-        max_epochs=100,
-        seed=138,
-        use_gpu=True,
-    ):
-        if not configs:
-            raise ValueError("Provide at least one hyperparameter configuration.")
-        if n_splits < 2:
-            raise ValueError("n_splits must be at least 2.")
-        if max_epochs < 1:
-            raise ValueError("max_epochs must be at least 1.")
-        if not hasattr(dataset, "targets"):
-            raise ValueError("Cross-validation requires dataset.targets for stratification.")
+# ---------------------------------------------------------------------------
+def build_configs(mode):
+    """Yield (varied_param, config) pairs."""
+    if mode == "grid":
+        keys = list(SEARCH_SPACE)
+        for values in itertools.product(*(SEARCH_SPACE[k] for k in keys)):
+            cfg = dict(BASELINE)
+            cfg.update(zip(keys, values))
+            yield "grid", cfg
+    else:
+        for name, values in SEARCH_SPACE.items():
+            for v in values:
+                cfg = dict(BASELINE)
+                cfg[name] = v
+                yield name, cfg
 
-        self.dataset = dataset
-        self.configs = configs
-        self.n_splits = n_splits
-        self.max_epochs = max_epochs
-        self.seed = seed
-        self.device = torch.device(
-            "cuda" if use_gpu and torch.cuda.is_available() else "cpu"
-        )
 
-        targets = torch.as_tensor(dataset.targets).cpu().numpy()
-        splitter = StratifiedKFold(
-            n_splits=n_splits,
-            shuffle=True,
-            random_state=seed,
-        )
-        self.folds = list(splitter.split(np.zeros(len(targets)), targets))
+def run_key(cfg, seed, n_epochs):
+    return json.dumps({"cfg": cfg, "seed": seed, "epochs": n_epochs}, sort_keys=True)
 
-    def _train_and_score_fold(self, config, fold_index, train_indices, val_indices):
-        engine.set_seed(self.seed + fold_index)
 
-        train_data = engine.SubsetWithTransform(self.dataset, train_indices, transform=get_transforms("train"))
-        val_data = engine.SubsetWithTransform(self.dataset, val_indices, transform=get_transforms("eval"))
+def load_runs(path):
+    runs = []
+    if os.path.exists(path):
+        with open(path) as f:
+            runs = [json.loads(line) for line in f if line.strip()]
+    return runs
 
-        # data loaders
-        train_loader = torch.utils.data.DataLoader(train_data,
-                                                   batch_size=config["batch_size"],
-                                                   shuffle=True,
-                                                   )
-        val_loader = torch.utils.data.DataLoader(val_data,
-                                                 batch_size=config["batch_size"],
-                                                 shuffle=False,
-                                                 )
 
-        # Initialization
+def run_one(data, cfg, seed, n_epochs):
+    model_kwargs = dict(get_dataset_kwargs(DATASET))
+    model_kwargs.update({k: cfg[k] for k in MODEL_KWARGS if k in cfg})
+    train_args = {k: v for k, v in cfg.items() if k not in MODEL_KWARGS}
 
-        model = Net().to(self.device)
-        criterion = torch.nn.CrossEntropyLoss()
-        optimizer = torch.optim.AdamW(model.parameters(), lr=config["learning_rate"], weight_decay=config["weight_decay"])
-        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min', factor=0.5, patience=3, min_lr=1e-6)
+    start = time.time()
+    _, train_losses, train_accs, val_losses, val_accs = train_model(
+        DATASET, data, n_epochs=n_epochs, seed=seed,
+        return_state_dict_only=False, kwargs=model_kwargs, **train_args)
+    elapsed = time.time() - start
 
-        best_accuracy = -1.0
-        best_epoch = 0
-        epochs_without_improvement = 0
-        patience = 8
+    best_epoch = max(range(len(val_accs)), key=lambda i: val_accs[i])
+    return {
+        "best_val_acc": val_accs[best_epoch],
+        "best_epoch": best_epoch + 1,
+        "epochs_run": len(val_accs),
+        "train_time_s": round(elapsed, 1),
+        "curves": {"train_loss": train_losses, "train_acc": train_accs,
+                   "val_loss": val_losses, "val_acc": val_accs},
+    }
 
-        for epoch in range(1, self.max_epochs + 1):
-            engine.train(model, train_loader, criterion, optimizer, self.device)
-            val_loss, val_accuracy = engine.evaluate(model, val_loader, criterion, self.device)
 
-            scheduler.step(val_loss)
+def print_summary(runs):
+    """Mean +/- std of best val accuracy per configuration (over seeds)."""
+    if not runs:
+        print("No results yet.")
+        return
+    groups = {}
+    for r in runs:
+        key = json.dumps(r["cfg"], sort_keys=True)
+        groups.setdefault(key, []).append(r["best_val_acc"])
 
-            if val_accuracy > best_accuracy:
-                best_accuracy = val_accuracy
-                best_epoch = epoch
-                epochs_without_improvement = 0
-
-            else:
-                epochs_without_improvement += 1
-
-            if epochs_without_improvement >= patience:
-                print("Stopping: validation accuracy has not improved.")
-                break
-
-        return best_accuracy, best_epoch
-
-    def run(self):
-        results = []
-
-        for config_index, config in enumerate(self.configs):
-            print(
-                f"\nStarting config {config_index + 1}/{len(self.configs)}: {config}",
-                flush=True
-            )
-
-            fold_accuracies = []
-            best_epochs = []
-
-            for fold_index, (train_indices, val_indices) in enumerate(self.folds):
-                print(f"Starting fold {fold_index + 1}/{self.n_splits}", flush=True)
-                accuracy, best_epoch = self._train_and_score_fold(
-                    config,
-                    fold_index,
-                    train_indices,
-                    val_indices,
-                )
-                fold_accuracies.append(accuracy)
-                best_epochs.append(best_epoch)
-
-                print(
-                    f"config={config}, fold={fold_index + 1}/{self.n_splits}, "
-                    f"best val accuracy={accuracy:.4f} at epoch {best_epoch}"
-                )
-
-            result = {
-                **config,
-                "mean_accuracy": float(np.mean(fold_accuracies)),
-                "std_accuracy": float(np.std(fold_accuracies)),
-                "fold_accuracies": fold_accuracies,
-                "best_epochs": best_epochs,
-            }
-            results.append(result)
-
-            print(
-                f"CV result: {config}, "
-                f"mean accuracy={result['mean_accuracy']:.4f} "
-                f"+/- {result['std_accuracy']:.4f}, "
-            )
-
-        return max(results, key=lambda result: result["mean_accuracy"])
+    varied = [k for k in SEARCH_SPACE]
+    header = " | ".join(f"{k:>15}" for k in varied) + " |   val acc (mean ± std)  | seeds"
+    print("\n" + header)
+    print("-" * len(header))
+    rows = sorted(groups.items(), key=lambda kv: -statistics.mean(kv[1]))
+    for key, accs in rows:
+        cfg = json.loads(key)
+        std = statistics.stdev(accs) if len(accs) > 1 else 0.0
+        cols = " | ".join(f"{cfg.get(k, '-'):>15}" for k in varied)
+        print(f"{cols} |   {statistics.mean(accs):.4f} ± {std:.4f}     | {len(accs)}")
+    print()
 
 
 def main():
-    dataset = load_training_data()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mode", choices=["ofat", "grid"], default="ofat")
+    parser.add_argument("--epochs", type=int, default=N_EPOCHS)
+    parser.add_argument("--seeds", type=int, nargs="+", default=SEEDS)
+    parser.add_argument("--summary", action="store_true", help="only print results")
+    args = parser.parse_args()
 
-    configs = [
-        {"learning_rate": lr, "weight_decay": wd, "batch_size": 32}
-        for lr in (0.0005, 0.001)
-        for wd in (0.0001, 0.0005)
-    ]
+    os.makedirs(OUT_DIR, exist_ok=True)
+    out_path = os.path.join(OUT_DIR, "runs.jsonl")
+    runs = load_runs(out_path)
 
-    search = CrossValidatedSearch(
-        dataset,
-        configs=configs,
-        n_splits=3,
-        max_epochs=60,
-        seed=42,
-    )
-    best = search.run()
+    if args.summary:
+        print_summary(runs)
+        return
 
-    print(
-        f"Selected config: lr={best['learning_rate']}, "
-        f"weight_decay={best['weight_decay']}, "
-        f"batch_size={best['batch_size']}, "
-        f"CV accuracy={best['mean_accuracy']:.4f} "
-        f"+/- {best['std_accuracy']:.4f}"
-    )
+    done = {run_key(r["cfg"], r["seed"], r["n_epochs"]) for r in runs}
+
+    # Unique configs (in OFAT the baseline appears once per parameter - run it once)
+    todo, seen = [], set()
+    for varied, cfg in build_configs(args.mode):
+        for seed in args.seeds:
+            key = run_key(cfg, seed, args.epochs)
+            if key in seen or key in done:
+                continue
+            seen.add(key)
+            todo.append((varied, cfg, seed))
+
+    print(f"{len(todo)} runs to do ({len(done)} already finished) -> {out_path}")
+    if not todo:
+        print_summary(runs)
+        return
+
+    data = load_training_data(DATASET)
+
+    for i, (varied, cfg, seed) in enumerate(todo, 1):
+        print(f"\n=== Run {i}/{len(todo)} | varied: {varied} | seed {seed} | {cfg} ===")
+        result = run_one(data, cfg, seed, args.epochs)
+        record = {"mode": args.mode, "varied": varied, "cfg": cfg,
+                  "seed": seed, "n_epochs": args.epochs, **result}
+        with open(out_path, "a") as f:
+            f.write(json.dumps(record) + "\n")
+        runs.append(record)
+        print(f"-> best val acc {result['best_val_acc']:.4f} at epoch {result['best_epoch']} "
+              f"({result['train_time_s']:.0f}s)")
+
+    print_summary(runs)
 
 
 if __name__ == "__main__":
