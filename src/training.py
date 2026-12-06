@@ -15,34 +15,47 @@ class Dataset(Enum):
 def train_model(dataset_name,
                 dataset,
                 n_epochs,
-                batch_size=32,
+                batch_size=128,
                 learning_rate=0.001,
-                USE_GPU=False,
+                USE_GPU=True,
                 seed=None,
                 return_state_dict_only=True,
-                kwargs = None):
+                kwargs=None,
+                weight_decay=5e-4,        # new
+                label_smoothing=0.1):     # new
     """
     You can modify the contents of this function as needed, but DO NOT CHANGE the arguments,
     the function name, or the return value when return_state_dict_only=True, as this will be called during marking!
     (You can change the default values or add additional keyword arguments if needed.)
     During marking this is also run on a small dummy dataset (30 samples, 1 epoch), so it must work on that too.
     """
+    if kwargs is None:
+        kwargs = {}
+
     # Optionally fix the random seed, so that results can be repeated
     if seed is not None:
         engine.set_seed(seed)
 
     # Optionally use GPU if available
+    # Use GPU if available: CUDA (NVIDIA) or MPS (Apple Silicon), else CPU
     if USE_GPU and torch.cuda.is_available():
         device = torch.device('cuda')
+    elif USE_GPU and torch.backends.mps.is_available():
+        device = torch.device('mps')
     else:
         device = torch.device('cpu')
     print(f"Using device: {device}")
 
-    # Create balanced subset: 625 per class before train-val split
+    # Create balanced subset (min() so it also works on the small dummy dataset)
+    images_per_class = 5000
     rng = np.random.default_rng(seed)
     y = np.array(dataset.targets)
-    idx = np.concatenate([rng.choice(np.where(y == c)[0], 625, replace=False)
-                          for c in range(10)])
+    idx = np.concatenate([
+        rng.choice(np.where(y == c)[0],
+                   min(images_per_class, int((y == c).sum())),
+                   replace=False)
+        for c in np.unique(y)
+    ])
     dataset = torch.utils.data.Subset(dataset, idx.tolist())
 
     # Create train-val split
@@ -50,53 +63,45 @@ def train_model(dataset_name,
     val_size = len(dataset) - train_size
     train_split, val_split = torch.utils.data.random_split(dataset, [train_size, val_size])
 
-    # Create datasets with transforms. You may wish to apply different transforms to the training and validation datasets
+    # Datasets with transforms
     train_data = engine.SubsetWithTransform(dataset, train_split.indices, get_transforms('train'))
     val_data = engine.SubsetWithTransform(dataset, val_split.indices, get_transforms('eval'))
+    train_eval_data = engine.SubsetWithTransform(dataset, train_split.indices, get_transforms('eval'))
 
-    train_eval_data = engine.SubsetWithTransform(
-        dataset, train_split.indices, get_transforms('eval')
-    )
-    train_eval_loader = torch.utils.data.DataLoader(
-        train_eval_data, batch_size=batch_size, shuffle=False
-    )
+    # Dataloaders
+    train_loader = torch.utils.data.DataLoader(train_data, batch_size=batch_size, shuffle=True, num_workers=2, persistent_workers=True)
+    val_loader = torch.utils.data.DataLoader(val_data, batch_size=batch_size, shuffle=False)
+    train_eval_loader = torch.utils.data.DataLoader(train_eval_data, batch_size=batch_size, shuffle=False)
 
-    # dataloaders
-    train_loader = torch.utils.data.DataLoader(train_data,
-                                             batch_size=batch_size,
-                                             shuffle=True,
-                                             )
-    val_loader = torch.utils.data.DataLoader(val_data,
-                                             batch_size=batch_size,
-                                             shuffle=False,
-                                             )
-
-    # Initialize model, loss function, and optimizer
+    # Model, loss, optimizer, scheduler
     model = Net(**kwargs)
     model.to(device)
-    criterion = torch.nn.CrossEntropyLoss()
+    criterion = torch.nn.CrossEntropyLoss(label_smoothing=label_smoothing)
     criterion.to(device)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=1e-4)
-    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer,mode='min', factor=0.5, patience=3, min_lr=1e-6)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=n_epochs)
 
-    # Training loop
+    # Training loop with early stopping
     train_losses, val_losses, val_accuracies, train_accuracies = [], [], [], []
     best_val_accuracy = -1.0
     best_epoch = 0
     best_weights = None
     epochs_without_improvement = 0
-    patience = 8
+    patience = 10
     start = time.time()
+    train_accuracy = 0
 
     for epoch in range(n_epochs):
         train_loss = engine.train(model, train_loader, criterion, optimizer, device)
-        _, train_accuracy = engine.evaluate(model, train_eval_loader, criterion, device)
+        if (epoch + 1) % 5 == 0 or epoch == n_epochs - 1:
+            _, train_accuracy = engine.evaluate(model, train_eval_loader, criterion, device)
         print(f"Epoch [{epoch + 1}/{n_epochs}], Training Loss: {train_loss:.4f}, Accuracy: {train_accuracy:.4f}")
 
         val_loss, val_accuracy = engine.evaluate(model, val_loader, criterion, device)
-        print(f"Epoch [{epoch + 1}/{n_epochs}], Val Loss: {val_loss:.4f}, Accuracy: {val_accuracy:.4f}")
+        print(f"Epoch [{epoch + 1}/{n_epochs}], Val Loss: {val_loss:.4f}, Accuracy: {val_accuracy:.4f}, "
+              f"LR: {scheduler.get_last_lr()[0]:.6f}")
 
-        scheduler.step(val_loss)
+        scheduler.step()
         train_losses.append(train_loss)
         train_accuracies.append(train_accuracy)
         val_losses.append(val_loss)
@@ -114,7 +119,7 @@ def train_model(dataset_name,
             epochs_without_improvement += 1
 
         if epochs_without_improvement >= patience:
-            print("Stopping: validation accuracy has not improved.")
+            print(f"Stopping early at epoch {epoch + 1}: no val improvement for {patience} epochs.")
             break
 
     if best_weights is None:
@@ -123,40 +128,40 @@ def train_model(dataset_name,
     model.load_state_dict(best_weights)
 
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    params = {"conv_channels": "24-48-96",
-              "dropout": kwargs.get("dropout", 0), "n_params": n_params, "lr": learning_rate, "batch_size": batch_size}
+    params = {"arch": "resnet9", "conv_channels": "64-128-128res-256-512-512res",
+              "dropout": kwargs.get("dropout", 0), "n_params": n_params, "lr": learning_rate,
+              "batch_size": batch_size, "images_per_class": images_per_class,
+              "weight_decay": 5e-4, "label_smoothing": 0.1, "scheduler": "cosine"}
 
-    log_result("results.csv", dataset_name, "cnn", params,
+    log_result("results.csv", dataset_name, "resnet-9", params,
                seed, best_epoch, best_val_accuracy, train_time=time.time() - start)
-    print(
-        f"best val accuracy={best_val_accuracy:.4f} "
-        f"at epoch {best_epoch}"
-    )
+    print(f"best val accuracy={best_val_accuracy:.4f} at epoch {best_epoch}")
 
     # Return the model's state_dict (weights) - DO NOT CHANGE THIS
     if return_state_dict_only:
         return model.state_dict()
-    # Add whatever else you want to return here - return_state_dict_only=True will be enforced at runtime
     return model.state_dict(), train_losses, train_accuracies, val_losses, val_accuracies
 
 
 def get_transforms(mode='train'):
     """
-    Define any data augmentations or preprocessing here if needed.
-    Only standard torchvision transforms are permitted (no lambda functions, sorry), please check that 
-    these pass by running model_calls.py before submission. The 'eval' transforms must be
-    deterministic (no random augmentation), so only use transforms such as ToTensor, Normalize,
-    Pad, Resize or CenterCrop there.
+    Only standard torchvision transforms are permitted. 'eval' transforms must be deterministic.
     """
+    norm = torchvision.transforms.Normalize((0.4914, 0.4822, 0.4465),
+                                            (0.2470, 0.2435, 0.2616))
+
     if mode == 'train':
         tfs = torchvision.transforms.Compose([
-            torchvision.transforms.RandomCrop(28, padding=2),
+            torchvision.transforms.RandomCrop(32, padding=4),
             torchvision.transforms.RandomHorizontalFlip(),
-            torchvision.transforms.ToTensor(), # convert images to tensors
+            torchvision.transforms.ToTensor(),
+            norm,
+            torchvision.transforms.RandomErasing(p=0.5),
         ])
-    elif mode == 'eval': # deterministic transforms only
+    elif mode == 'eval':
         tfs = torchvision.transforms.Compose([
-            torchvision.transforms.ToTensor(), # convert images to tensors
+            torchvision.transforms.ToTensor(),
+            norm,
         ])
     else:
         raise ValueError(f"Unknown mode {mode} for transforms, must be 'train' or 'eval'.")
@@ -181,7 +186,7 @@ def load_training_data(dataset_name):
 def get_dataset_kwargs(dataset_name):
     match dataset_name:
         case Dataset.CIFAR_10:
-            return {"input_channels": 3, "num_classes": 10}
+            return {"input_channels": 3, "num_classes": 10, "dropout": 0.2}
         # TODO: add Dataset.ICUB_WORLD later
     return None
 
@@ -191,8 +196,6 @@ def main():
     model_weights = train_model(dataset_name, training_data, n_epochs=100, seed=42, kwargs=get_dataset_kwargs(dataset_name))
 
     # Save model weights
-    # However you tune and evaluate your model, make sure to save the final weights 
-    # to submission/model_weights.pth before submission!
     model_save_path = os.path.join('src', 'model_weights.pth')
     torch.save(model_weights, f=model_save_path)
 
