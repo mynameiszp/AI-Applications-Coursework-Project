@@ -186,14 +186,41 @@ def load_training_data(dataset_name):
 def get_dataset_kwargs(dataset_name):
     match dataset_name:
         case Dataset.CIFAR_10:
-            return {"input_channels": 3, "num_classes": 10, "dropout": 0.2}
+            return {"input_channels": 3, "num_classes": 10}
         # TODO: add Dataset.ICUB_WORLD later
     return None
+
+def plot_accuracy(dataset_name, train_accuracies, val_accuracies):
+    import matplotlib.pyplot as plt  # imported here so marking doesn't need matplotlib
+    save_path = f"{dataset_name}_accuracy_curve.png"
+    epochs = range(1, len(val_accuracies) + 1)
+    # skip epochs where train accuracy wasn't computed (None)
+    train_points = [(e, a) for e, a in zip(epochs, train_accuracies) if a is not None]
+
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    ax.plot([e for e, _ in train_points], [a for _, a in train_points],  label="Train accuracy")
+    ax.plot(epochs, val_accuracies, label="Validation accuracy")
+
+    best = max(range(len(val_accuracies)), key=lambda i: val_accuracies[i])
+    ax.axvline(best + 1, linestyle="--", color="grey", linewidth=1)
+    ax.annotate(f"best val {val_accuracies[best]:.4f}\n(epoch {best + 1})",
+                xy=(best + 1, val_accuracies[best]), xytext=(10, -30),
+                textcoords="offset points", fontsize=8)
+
+    ax.set_xlabel("Epoch")
+    ax.set_ylabel("Accuracy")
+    ax.set_title(f"{dataset_name} train vs validation accuracy")
+    ax.grid(alpha=0.3)
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(save_path, dpi=200)
+    print(f"Saved {save_path}")
 
 def main():
     dataset_name = Dataset.CIFAR_10
     training_data = load_training_data(dataset_name)
-    model_weights = train_model(dataset_name, training_data, n_epochs=100, seed=42, kwargs=get_dataset_kwargs(dataset_name))
+    model_weights, train_losses, train_accs, val_losses, val_accs = train_model(dataset_name, training_data, n_epochs=100, seed=42, return_state_dict_only=False, kwargs=get_dataset_kwargs(dataset_name))
+    plot_accuracy(dataset_name, train_accs, val_accs)
 
     # Save model weights
     model_save_path = os.path.join('src', 'model_weights.pth')
