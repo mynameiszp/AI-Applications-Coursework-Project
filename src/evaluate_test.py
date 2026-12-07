@@ -1,13 +1,12 @@
 import torch, torchvision
 from src import engine
-from src.model import Net
+from src.model_cnn import Net
 from src.training import get_transforms, get_dataset_kwargs, Dataset
 
 CLASSES = ["plane", "car", "bird", "cat", "deer",
            "dog", "frog", "horse", "ship", "truck"]
 
 def main():
-    # Device
     if torch.cuda.is_available():
         device = torch.device("cuda")
     elif torch.backends.mps.is_available():
@@ -15,7 +14,6 @@ def main():
     else:
         device = torch.device("cpu")
 
-    # Test set with the SAME eval transforms as validation
     test_set = torchvision.datasets.CIFAR10(
         root="./data", train=False, download=True,
         transform=get_transforms("eval"))
@@ -54,7 +52,7 @@ def main():
     import matplotlib.pyplot as plt
 
     cm = confusion.numpy()
-    cm_norm = cm / cm.sum(axis=1, keepdims=True)   # each row as fractions of that true class
+    cm_norm = cm / cm.sum(axis=1, keepdims=True)
 
     fig, ax = plt.subplots(figsize=(7, 6))
     im = ax.imshow(cm_norm, cmap="Blues", vmin=0, vmax=1)

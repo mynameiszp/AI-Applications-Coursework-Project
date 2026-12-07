@@ -4,7 +4,7 @@ import torch, torchvision
 import numpy as np
 
 from src import engine
-from src.model import Net
+from src.model_cnn import Net
 from src.result_logger import log_result
 from enum import Enum
 
@@ -32,12 +32,11 @@ def train_model(dataset_name,
     if kwargs is None:
         kwargs = {}
 
-    # Optionally fix the random seed, so that results can be repeated
+    # Fix the random seed, so that results can be repeated
     if seed is not None:
         engine.set_seed(seed)
 
-    # Optionally use GPU if available
-    # Use GPU if available: CUDA (NVIDIA) or MPS (Apple Silicon), else CPU
+    # Use GPU if available
     if USE_GPU and torch.cuda.is_available():
         device = torch.device('cuda')
     elif USE_GPU and torch.backends.mps.is_available():
@@ -144,9 +143,6 @@ def train_model(dataset_name,
 
 
 def get_transforms(mode='train'):
-    """
-    Only standard torchvision transforms are permitted. 'eval' transforms must be deterministic.
-    """
     norm = torchvision.transforms.Normalize((0.4914, 0.4822, 0.4465),
                                             (0.2470, 0.2435, 0.2616))
 

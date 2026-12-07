@@ -1,5 +1,5 @@
 """
-Hyperparameter search for the CNN defined in training.py / src/model.py.
+Hyperparameter search for the CNN defined in training.py / src/model_cnn.py.
 
 YOU choose the hyperparameters and their values in SEARCH_SPACE below
 (and justify them in the report). This script only runs the experiments

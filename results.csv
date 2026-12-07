@@ -24,3 +24,4 @@ timestamp,dataset,method,seed,conv_channels,dropout,n_params,lr,batch_size,image
 2026-12-06 21:13:08,Dataset.CIFAR_10,resnet-9,42,64-128-128res-256-512-512res,0.0,6573130,0.001,128,500,55,0.75,,294.75630593299866,resnet9,0.0005,0.1,cosine
 2026-12-06 21:24:09,Dataset.CIFAR_10,resnet-9,42,64-128-128res-256-512-512res,0.0,6573130,0.001,128,500,34,0.726,,248.32614707946777,resnet9,0.0005,0.1,cosine
 2026-12-06 23:10:37,Dataset.CIFAR_10,resnet-9,42,64-128-128res-256-512-512res,0.0,6573130,0.001,128,5000,89,0.9443,,5289.537346839905,resnet9,0.0005,0.1,cosine
+,,,,,,,,,,,,,,,,,
