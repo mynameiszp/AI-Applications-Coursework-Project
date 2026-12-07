@@ -3,8 +3,8 @@ import time
 import torch, torchvision
 import numpy as np
 
-from src import engine
-from src.model_cnn import Net
+from src.cnn import engine
+from src.cnn.model_cnn import Net
 from src.result_logger import log_result
 from enum import Enum
 
@@ -219,7 +219,7 @@ def main():
     plot_accuracy(dataset_name, train_accs, val_accs)
 
     # Save model weights
-    model_save_path = os.path.join('src', 'model_weights.pth')
+    model_save_path = os.path.join('src', 'model_weights_cnn.pth')
     torch.save(model_weights, f=model_save_path)
 
 if __name__ == "__main__":

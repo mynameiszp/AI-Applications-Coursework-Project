@@ -1,7 +1,7 @@
 import torch, torchvision
-from src import engine
-from src.model_cnn import Net
-from src.training import get_transforms, get_dataset_kwargs, Dataset
+from src.cnn import engine
+from src.cnn.model_cnn import Net
+from src.cnn.training_cnn import get_transforms, get_dataset_kwargs, Dataset
 
 CLASSES = ["plane", "car", "bird", "cat", "deer",
            "dog", "frog", "horse", "ship", "truck"]
@@ -21,7 +21,7 @@ def main():
 
     # Load the trained model
     model = Net(**get_dataset_kwargs(Dataset.CIFAR_10))
-    model.load_state_dict(torch.load("src/model_weights.pth", map_location=device))
+    model.load_state_dict(torch.load("src/model_weights_cnn.pth", map_location=device))
     model.to(device)
     model.eval()
 
