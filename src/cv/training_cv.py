@@ -1,7 +1,89 @@
-from model_cv import extract_all, build_vocabulary, bow_histograms, make_classifier
+import os
+import time
+import joblib
+import torch
+import numpy as np
 
-# 1. load CIFAR-10 + make the same 40k/10k split as the CNN
-# 2. for each setting in your grid:
-#       extract → build vocab (train only) → histograms → fit classifier → val accuracy
-# 3. save results.csv
-# 4. retrain best setting on 40k → save kmeans + classifier with joblib
+from src.cnn import engine
+from src.cv.model_cv import extract_all, build_vocabulary, bow_histograms, make_classifier
+from src.result_logger import log_result
+from src import utils
+from src.utils import SIFT_Method
+
+
+def train_model(dataset_name,
+                dataset,
+                method=SIFT_Method.DENSE,
+                step=8,
+                k=500,
+                classifier=utils.Classifier.LINEAR_SVC,
+                seed=None,
+                dsize=(64, 64),
+                max_samples=200000):
+    if seed is not None:
+        engine.set_seed(seed)
+
+    subset = utils.get_subset(dataset, images_per_class=5000, seed=seed)
+    train_size = int(0.8 * len(subset))
+    val_size = len(subset) - train_size
+    train_split, val_split = torch.utils.data.random_split(subset, [train_size, val_size])
+
+    subset_idx = np.array(subset.indices)
+    train_idx = subset_idx[train_split.indices]
+    val_idx = subset_idx[val_split.indices]
+    X_all, y_all = dataset.data, np.array(dataset.targets)
+    X_train, y_train = X_all[train_idx], y_all[train_idx]
+    X_val, y_val = X_all[val_idx], y_all[val_idx]
+
+    start = time.time()
+
+    # 1. Local features: SIFT descriptors for every image
+    train_desc = extract_all(X_train, method, step=step, dsize=dsize)
+    val_desc = extract_all(X_val, method, step=step, dsize=dsize)
+
+    # 2. Visual vocabulary: k-means on TRAINING descriptors only
+    kmeans = build_vocabulary(train_desc, k, max_samples=max_samples)
+
+    # 3. Encode every image as a histogram of visual words
+    train_hist = bow_histograms(train_desc, kmeans)
+    val_hist = bow_histograms(val_desc, kmeans)
+
+    # 4. Classifier: the only supervised step
+    clf = make_classifier(classifier)
+    clf.fit(train_hist, y_train)
+
+    train_accuracy = clf.score(train_hist, y_train)
+    val_accuracy = clf.score(val_hist, y_val)
+    train_time = time.time() - start
+
+    avg_descriptors = np.mean([len(d) for d in train_desc])
+    print(f"[{method.name}, step={step}, k={k}, {classifier}] "
+          f"Train Accuracy: {train_accuracy:.4f}, Val Accuracy: {val_accuracy:.4f}, "
+          f"Avg descriptors: {avg_descriptors:.1f}, Time: {train_time:.1f}s")
+
+    params = {"method": method.name, "step": step if method == SIFT_Method.DENSE else None,
+              "dsize": dsize[0], "k": k, "classifier": classifier,
+              "train_images": len(y_train), "max_samples": max_samples,
+              "avg_descriptors": round(float(avg_descriptors), 1),
+              "train_accuracy": round(train_accuracy, 4)}
+
+    log_result("results_cv.csv", dataset_name, "bow-sift", params,
+               seed, 0, val_accuracy, train_time=train_time)
+
+    model = {"kmeans": kmeans, "clf": clf, "method": method, "step": step, "dsize": dsize}
+    return model, val_accuracy
+
+
+def main():
+    dataset_name = utils.Dataset.CIFAR_10
+    training_data = utils.load_training_data(dataset_name)
+    model, _ = train_model(dataset_name, training_data,
+                           method=SIFT_Method.DENSE, step=4, k=1500, classifier=utils.Classifier.LINEAR_SVC, seed=42)
+
+    model_save_path = os.path.join('src', 'cv', 'model_bow.joblib')
+    joblib.dump(model, model_save_path)
+    print(f"Saved {model_save_path}")
+
+
+if __name__ == "__main__":
+    main()

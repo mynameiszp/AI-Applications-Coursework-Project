@@ -10,6 +10,11 @@ class SIFT_Method(Enum):
     DENSE = 1,
     DETECTOR = 2
 
+class Classifier(Enum):
+    LINEAR_SVC = 1,
+    RBF_SVC = 2,
+    KNN = 3,
+
 def load_training_data(dataset_name):
     print(f"Loading {dataset_name} dataset...")
     dataset = None
@@ -34,5 +39,5 @@ def get_subset(dataset, images_per_class, seed):
                    replace=False)
         for c in np.unique(y)
     ])
-    
+
     return torch.utils.data.Subset(dataset, idx.tolist())

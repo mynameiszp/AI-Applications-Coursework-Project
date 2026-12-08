@@ -1,0 +1,4 @@
+timestamp,dataset,method,seed,step,dsize,k,classifier,train_images,max_samples,avg_descriptors,train_accuracy,best_epoch,best_val_acc,test_acc,train_time_s
+2026-12-08 21:15:23,Dataset.CIFAR_10,DENSE,42,8,64,500,linear_svm,40000,200000,49.0,0.4258,0,0.4096,,43.655592918395996
+2026-12-08 21:17:21,Dataset.CIFAR_10,DENSE,42,8,64,1500,linear_svm,40000,200000,49.0,0.4851,0,0.4511,,51.962491035461426
+2026-12-08 21:19:55,Dataset.CIFAR_10,DENSE,42,4,64,1500,linear_svm,40000,200000,225.0,0.5504,0,0.5179,,125.4267942905426

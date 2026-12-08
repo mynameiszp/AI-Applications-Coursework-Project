@@ -2,7 +2,7 @@ from src.cv.training_cv import train_model
 from src import utils
 from src.utils import SIFT_Method
 
-def grid_search(dataset_name, dataset, seed, train_images_per_class=500):
+def grid_search(dataset_name, dataset, seed):
     steps = [4, 8, 12]
     ks = [100, 500, 1000]
     classifiers = ["linear_svm", "knn"]
@@ -12,18 +12,14 @@ def grid_search(dataset_name, dataset, seed, train_images_per_class=500):
         for k in ks:
             for classifier in classifiers:
                 _, val_accuracy = train_model(dataset_name, dataset, method=SIFT_Method.DENSE,
-                                              step=step, k=k, classifier=classifier,
-                                              train_images_per_class=train_images_per_class,
-                                              seed=seed)
+                                              step=step, k=k, classifier=classifier, seed=seed)
                 results.append({"method": SIFT_Method.DENSE, "step": step, "k": k,
                                 "classifier": classifier, "val_accuracy": val_accuracy})
 
     for k in ks:
         for classifier in classifiers:
             _, val_accuracy = train_model(dataset_name, dataset, method=SIFT_Method.DETECTOR,
-                                          k=k, classifier=classifier,
-                                          train_images_per_class=train_images_per_class,
-                                          seed=seed)
+                                          k=k, classifier=classifier, seed=seed)
             results.append({"method": SIFT_Method.DETECTOR, "step": None, "k": k,
                             "classifier": classifier, "val_accuracy": val_accuracy})
     return results
@@ -58,7 +54,7 @@ def main():
     training_data = utils.load_training_data(dataset_name)
     seed = 42
 
-    results = grid_search(dataset_name, training_data, seed, train_images_per_class=500)
+    results = grid_search(dataset_name, training_data, seed)
     plot_accuracy_vs_k(dataset_name, results)
 
     results.sort(key=lambda r: r["val_accuracy"], reverse=True)

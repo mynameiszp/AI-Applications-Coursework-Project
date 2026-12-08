@@ -152,7 +152,7 @@ def plot_accuracy(dataset_name, train_accuracies, val_accuracies):
     import matplotlib.pyplot as plt  # imported here so marking doesn't need matplotlib
     save_path = f"{dataset_name}_accuracy_curve.png"
     epochs = range(1, len(val_accuracies) + 1)
-    # skip epochs where train accuracy wasn't computed (None)
+    # Skip epochs where train accuracy wasn't computed (None)
     train_points = [(e, a) for e, a in zip(epochs, train_accuracies) if a is not None]
 
     fig, ax = plt.subplots(figsize=(7, 4.5))
@@ -180,7 +180,6 @@ def main():
     model_weights, train_losses, train_accs, val_losses, val_accs = train_model(dataset_name, training_data, n_epochs=100, seed=42, return_state_dict_only=False, kwargs=get_dataset_kwargs(dataset_name))
     plot_accuracy(dataset_name, train_accs, val_accs)
 
-    # Save model weights
     model_save_path = os.path.join('src/cnn', 'model_weights_cnn.pth')
     torch.save(model_weights, f=model_save_path)
 

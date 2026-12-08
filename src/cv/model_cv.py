@@ -1,6 +1,5 @@
 import cv2
 import numpy as np
-import torch
 from src import utils
 from src.utils import SIFT_Method
 from sklearn.cluster import MiniBatchKMeans
@@ -10,7 +9,6 @@ from sklearn.neighbors import KNeighborsClassifier
 SEED = 42
 
 def extract_descriptors(sift, img, method, step=4, dsize=(64, 64)):
-    # TODO: grayscale → upscale → dense grid OR detector → SIFT descriptors (n, 128)
     gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
     gray = cv2.resize(gray, dsize) # HYPERPARAMETER dsize
     descriptors = None
@@ -69,11 +67,11 @@ def bow_histograms(desc_list, kmeans):
 
 def make_classifier(name): # HYPERPARAMETER name
     match name:
-        case "linear_svm":
+        case utils.Classifier.LINEAR_SVC:
             return LinearSVC(C=1.0, max_iter=5000, random_state=SEED)
-        case "rbf_svm":
+        case utils.Classifier.RBF_SVC:
             return SVC(kernel="rbf", C=10, gamma="scale", random_state=SEED)
-        case "knn":
+        case utils.Classifier.KNN:
             return KNeighborsClassifier(n_neighbors=5)
         case _:
             raise ValueError(f"Unknown classifier: {name}")
