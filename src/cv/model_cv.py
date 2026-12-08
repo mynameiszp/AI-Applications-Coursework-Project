@@ -3,7 +3,11 @@ import numpy as np
 import torch
 from src import utils
 from src.utils import SIFT_Method
+from sklearn.cluster import MiniBatchKMeans
+from sklearn.svm import LinearSVC, SVC
+from sklearn.neighbors import KNeighborsClassifier
 
+SEED = 42
 
 def extract_descriptors(sift, img, method, step=4, dsize=(64, 64)):
     # TODO: grayscale → upscale → dense grid OR detector → SIFT descriptors (n, 128)
@@ -21,6 +25,9 @@ def extract_descriptors(sift, img, method, step=4, dsize=(64, 64)):
             keypoints, descriptors = sift.compute(gray, keypoints)
         case SIFT_Method.DETECTOR:
             keypoints, descriptors = sift.detectAndCompute(gray, None)
+
+    if descriptors is None:
+        descriptors = np.zeros((0, 128), np.float32)
     return descriptors
 
 def show_keypoints(gray, keypoints):
@@ -35,27 +42,38 @@ def extract_all(dataset, method, step=4, dsize=(64, 64)): # HYPERPARAMETER step
     return [extract_descriptors(sift, img, method=method, step=step, dsize=dsize)
             for img in dataset]
 
-def build_vocabulary(desc_list, k):
-    ...
+def build_vocabulary(desc_list, k, max_samples=200000): # HYPERPARAMETER k
+    all_desc = np.vstack([d for d in desc_list if len(d) > 0])
+    # For report need to mention it and justify max_samples.
+    rng = np.random.default_rng(SEED)
+    if len(all_desc) > max_samples:
+        idx = rng.choice(len(all_desc), max_samples, replace=False)
+        all_desc = all_desc[idx]
+    kmeans = MiniBatchKMeans(n_clusters=k, batch_size=4096, n_init=3, random_state=SEED)
+    kmeans.fit(all_desc)
+    return kmeans
 
 def bow_histograms(desc_list, kmeans):
-    # TODO: predict word for each descriptor → count → normalise → (n_images, k)
-    ...
+    k = kmeans.n_clusters
+    histograms = np.zeros((len(desc_list), k), np.float32)
 
-def make_classifier(name):
-    # TODO: return an SVM or kNN
-    ...
+    for i, d in enumerate(desc_list):
+        if len(d) == 0:
+            continue
+        words = kmeans.predict(d)
+        histograms[i] = np.bincount(words, minlength=k)
 
-def main():
-    dataset_name = utils.Dataset.CIFAR_10
-    training_data = utils.load_training_data(dataset_name)
+    sums = histograms.sum(axis=1, keepdims=True)
+    histograms /= np.maximum(sums, 1)
+    return histograms
 
-    X = training_data.data
-    y = np.array(training_data.targets)
-    descriptors = extract_all(X[:10], SIFT_Method.DENSE, step=4)
-
-    avg = np.mean([len(d) for d in descriptors])
-    print("Average descriptors per image:", avg)
-
-if __name__ == "__main__":
-    main()
+def make_classifier(name): # HYPERPARAMETER name
+    match name:
+        case "linear_svm":
+            return LinearSVC(C=1.0, max_iter=5000, random_state=SEED)
+        case "rbf_svm":
+            return SVC(kernel="rbf", C=10, gamma="scale", random_state=SEED)
+        case "knn":
+            return KNeighborsClassifier(n_neighbors=5)
+        case _:
+            raise ValueError(f"Unknown classifier: {name}")
