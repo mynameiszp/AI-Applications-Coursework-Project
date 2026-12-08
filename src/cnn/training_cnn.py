@@ -32,7 +32,8 @@ def train_model(dataset_name,
         device = torch.device('cpu')
     print(f"Using device: {device}")
 
-    dataset = utils.get_subset(dataset, images_per_class=5000, seed=seed)
+    images_per_class = 5000
+    dataset = utils.get_subset(dataset, images_per_class=images_per_class, seed=seed)
 
     # Create train-val split
     train_size = int(0.8 * len(dataset))
@@ -109,7 +110,7 @@ def train_model(dataset_name,
               "batch_size": batch_size, "images_per_class": images_per_class,
               "weight_decay": 5e-4, "label_smoothing": 0.1, "scheduler": "cosine"}
 
-    log_result("results.csv", dataset_name, "resnet-9", params,
+    log_result("results_cnn.csv", dataset_name, "resnet-9", params,
                seed, best_epoch, best_val_accuracy, train_time=time.time() - start)
     print(f"best val accuracy={best_val_accuracy:.4f} at epoch {best_epoch}")
 
