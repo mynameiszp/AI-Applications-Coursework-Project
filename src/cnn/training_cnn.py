@@ -6,11 +6,7 @@ import numpy as np
 from src.cnn import engine
 from src.cnn.model_cnn import Net
 from src.result_logger import log_result
-from enum import Enum
-
-class Dataset(Enum):
-    CIFAR_10 = 1,
-    ICUB_WORLD = 2
+from src import utils
 
 def train_model(dataset_name,
                 dataset,
@@ -163,25 +159,9 @@ def get_transforms(mode='train'):
         raise ValueError(f"Unknown mode {mode} for transforms, must be 'train' or 'eval'.")
     return tfs
 
-
-def load_training_data(dataset_name):
-    print(f"Loading {dataset_name} dataset...")
-    dataset = None
-    match dataset_name:
-        case Dataset.CIFAR_10:
-            dataset = torchvision.datasets.CIFAR10(
-                root="./data",
-                train=True,
-                download=True,
-            )
-        case _:
-            print(f"Failed to load {dataset_name} dataset...")
-    # TODO: add Dataset.ICUB_WORLD later
-    return dataset
-
 def get_dataset_kwargs(dataset_name):
     match dataset_name:
-        case Dataset.CIFAR_10:
+        case utils.Dataset.CIFAR_10:
             return {"input_channels": 3, "num_classes": 10}
         # TODO: add Dataset.ICUB_WORLD later
     return None
@@ -213,8 +193,8 @@ def plot_accuracy(dataset_name, train_accuracies, val_accuracies):
     print(f"Saved {save_path}")
 
 def main():
-    dataset_name = Dataset.CIFAR_10
-    training_data = load_training_data(dataset_name)
+    dataset_name = utils.Dataset.CIFAR_10
+    training_data = utils.load_training_data(dataset_name)
     model_weights, train_losses, train_accs, val_losses, val_accs = train_model(dataset_name, training_data, n_epochs=100, seed=42, return_state_dict_only=False, kwargs=get_dataset_kwargs(dataset_name))
     plot_accuracy(dataset_name, train_accs, val_accs)
 
