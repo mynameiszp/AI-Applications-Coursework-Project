@@ -1,7 +1,6 @@
 import os
 import time
 import torch, torchvision
-import numpy as np
 
 from src.cnn import engine
 from src.cnn.model_cnn import Net
@@ -17,22 +16,14 @@ def train_model(dataset_name,
                 seed=None,
                 return_state_dict_only=True,
                 kwargs=None,
-                weight_decay=5e-4,        # new
-                label_smoothing=0.1):     # new
-    """
-    You can modify the contents of this function as needed, but DO NOT CHANGE the arguments,
-    the function name, or the return value when return_state_dict_only=True, as this will be called during marking!
-    (You can change the default values or add additional keyword arguments if needed.)
-    During marking this is also run on a small dummy dataset (30 samples, 1 epoch), so it must work on that too.
-    """
+                weight_decay=5e-4,
+                label_smoothing=0.1):
     if kwargs is None:
         kwargs = {}
 
-    # Fix the random seed, so that results can be repeated
     if seed is not None:
         engine.set_seed(seed)
 
-    # Use GPU if available
     if USE_GPU and torch.cuda.is_available():
         device = torch.device('cuda')
     elif USE_GPU and torch.backends.mps.is_available():
@@ -41,17 +32,7 @@ def train_model(dataset_name,
         device = torch.device('cpu')
     print(f"Using device: {device}")
 
-    # Create balanced subset (min() so it also works on the small dummy dataset)
-    images_per_class = 5000
-    rng = np.random.default_rng(seed)
-    y = np.array(dataset.targets)
-    idx = np.concatenate([
-        rng.choice(np.where(y == c)[0],
-                   min(images_per_class, int((y == c).sum())),
-                   replace=False)
-        for c in np.unique(y)
-    ])
-    dataset = torch.utils.data.Subset(dataset, idx.tolist())
+    dataset = utils.get_subset(dataset, images_per_class=5000, seed=seed)
 
     # Create train-val split
     train_size = int(0.8 * len(dataset))
@@ -199,7 +180,7 @@ def main():
     plot_accuracy(dataset_name, train_accs, val_accs)
 
     # Save model weights
-    model_save_path = os.path.join('src', 'model_weights_cnn.pth')
+    model_save_path = os.path.join('src/cnn', 'model_weights_cnn.pth')
     torch.save(model_weights, f=model_save_path)
 
 if __name__ == "__main__":

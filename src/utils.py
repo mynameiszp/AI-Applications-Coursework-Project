@@ -1,5 +1,6 @@
 from enum import Enum
-import torchvision
+import torch, torchvision
+import numpy as np
 
 class Dataset(Enum):
     CIFAR_10 = 1,
@@ -23,3 +24,15 @@ def load_training_data(dataset_name):
             print(f"Failed to load {dataset_name} dataset...")
     # TODO: add Dataset.ICUB_WORLD later
     return dataset
+
+def get_subset(dataset, images_per_class, seed):
+    rng = np.random.default_rng(seed)
+    y = np.array(dataset.targets)
+    idx = np.concatenate([
+        rng.choice(np.where(y == c)[0],
+                   min(images_per_class, int((y == c).sum())),
+                   replace=False)
+        for c in np.unique(y)
+    ])
+    
+    return torch.utils.data.Subset(dataset, idx.tolist())
