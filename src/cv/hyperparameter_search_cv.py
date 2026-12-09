@@ -4,8 +4,8 @@ from src.utils import SIFT_Method
 
 def grid_search(dataset_name, dataset, seed):
     steps = [4, 8, 12]
-    ks = [100, 500, 1000]
-    classifiers = ["linear_svm", "knn"]
+    ks = [100, 500, 2500]
+    classifiers = [utils.Classifier.LINEAR_SVC, utils.Classifier.RBF_SVC, utils.Classifier.KNN]
 
     results = []
     for step in steps:
