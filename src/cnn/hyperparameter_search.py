@@ -26,7 +26,8 @@ import os
 import statistics
 import time
 
-from src.cnn.training_cnn import train_model, load_training_data, get_dataset_kwargs, Dataset
+from src.cnn.training_cnn import train_model, get_dataset_kwargs
+from src.utils import load_training_data, Dataset
 
 # ---------------------------------------------------------------------------
 # Settings - edit these
@@ -44,12 +45,12 @@ BASELINE = {
 
 # The hyperparameters to explore and their values (choose and justify your own)
 SEARCH_SPACE = {
-    "learning_rate": [1e-3, 5e-3],   # baseline + lr 0.005
-    "weight_decay": [5e-4],          # baseline only (kept so the column shows)
-    "dropout": [0.0, 0.2],           # baseline + dropout 0.2
+    "learning_rate": [5e-4, 1e-3, 5e-3],
+    "weight_decay":  [1e-4, 5e-4, 1e-3],
+    "dropout":       [0.0, 0.2, 0.4],
 }
 
-SEEDS = [42]
+SEEDS = [42, 43, 44]
 N_EPOCHS = 70          # shorter than the final run, to keep the search affordable
 OUT_DIR = "hp_results"
 
