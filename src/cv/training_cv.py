@@ -17,9 +17,12 @@ def train_model(dataset_name,
                 step=8,
                 k=500,
                 classifier=utils.Classifier.LINEAR_SVC,
+                C=1.0,
                 seed=None,
                 dsize=(64, 64),
-                max_samples=200000):
+                max_samples=200000,
+                grid_sizes=(1,),
+                use_sqrt=True):
     if seed is not None:
         engine.set_seed(seed)
 
@@ -38,18 +41,18 @@ def train_model(dataset_name,
     start = time.time()
 
     # 1. Local features: SIFT descriptors for every image
-    train_desc = extract_all(X_train, method, step=step, dsize=dsize)
-    val_desc = extract_all(X_val, method, step=step, dsize=dsize)
+    train_desc, train_pos = extract_all(X_train, method, step=step, dsize=dsize)
+    val_desc, val_pos = extract_all(X_val, method, step=step, dsize=dsize)
 
     # 2. Visual vocabulary: k-means on TRAINING descriptors only
     kmeans = build_vocabulary(train_desc, k, max_samples=max_samples)
 
     # 3. Encode every image as a histogram of visual words
-    train_hist = bow_histograms(train_desc, kmeans)
-    val_hist = bow_histograms(val_desc, kmeans)
+    train_hist = bow_histograms(train_desc, train_pos, kmeans, grid_sizes, use_sqrt)
+    val_hist = bow_histograms(val_desc, val_pos, kmeans, grid_sizes, use_sqrt)
 
     # 4. Classifier: the only supervised step
-    clf = make_classifier(classifier)
+    clf = make_classifier(classifier, C)
     clf.fit(train_hist, y_train)
 
     train_accuracy = clf.score(train_hist, y_train)
@@ -57,7 +60,7 @@ def train_model(dataset_name,
     train_time = time.time() - start
 
     avg_descriptors = np.mean([len(d) for d in train_desc])
-    print(f"[{method.name}, step={step}, k={k}, {classifier}] "
+    print(f"[{method.name}, step={step}, k={k}, {classifier}, C={C}] "
           f"Train Accuracy: {train_accuracy:.4f}, Val Accuracy: {val_accuracy:.4f}, "
           f"Avg descriptors: {avg_descriptors:.1f}, Time: {train_time:.1f}s")
 
@@ -65,12 +68,13 @@ def train_model(dataset_name,
               "dsize": dsize[0], "k": k, "classifier": classifier,
               "train_images": len(y_train), "max_samples": max_samples,
               "avg_descriptors": round(float(avg_descriptors), 1),
-              "train_accuracy": round(train_accuracy, 4)}
+              "train_accuracy": round(train_accuracy, 4),
+              "grid_sizes": grid_sizes, "use_sqrt": use_sqrt, "C": C}
 
     log_result("results_cv.csv", dataset_name, "bow-sift", params,
                seed, 0, val_accuracy, train_time=train_time)
 
-    model = {"kmeans": kmeans, "clf": clf, "method": method, "step": step, "dsize": dsize}
+    model = {"kmeans": kmeans, "clf": clf, "method": method, "step": step, "dsize": dsize, "grid_sizes": grid_sizes, "use_sqrt": use_sqrt}
     return model, val_accuracy
 
 
@@ -78,7 +82,8 @@ def main():
     dataset_name = utils.Dataset.CIFAR_10
     training_data = utils.load_training_data(dataset_name)
     model, _ = train_model(dataset_name, training_data,
-                           method=SIFT_Method.DENSE, step=4, k=1500, classifier=utils.Classifier.LINEAR_SVC, seed=42)
+                           method=SIFT_Method.DENSE, step=4, k=1500, classifier=utils.Classifier.LINEAR_SVC, seed=42,
+                           grid_sizes=(1,3), use_sqrt=True)
 
     model_save_path = os.path.join('src', 'cv', 'model_bow.joblib')
     joblib.dump(model, model_save_path)
