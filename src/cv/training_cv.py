@@ -82,8 +82,8 @@ def main():
     dataset_name = utils.Dataset.CIFAR_10
     training_data = utils.load_training_data(dataset_name)
     model, _ = train_model(dataset_name, training_data,
-                           method=SIFT_Method.DENSE, step=4, k=1500, classifier=utils.Classifier.LINEAR_SVC, seed=42,
-                           grid_sizes=(1,3), use_sqrt=True)
+                           method=SIFT_Method.DENSE, step=4, k=2500, classifier=utils.Classifier.LINEAR_SVC, seed=42,
+                           use_sqrt=True, C=0.1) #grid_sizes=(1,3)
 
     model_save_path = os.path.join('src', 'cv', 'model_bow.joblib')
     joblib.dump(model, model_save_path)
