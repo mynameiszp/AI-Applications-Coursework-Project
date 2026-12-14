@@ -77,6 +77,10 @@ def train_model(dataset_name,
     model = {"kmeans": kmeans, "clf": clf, "method": method, "step": step, "dsize": dsize, "grid_sizes": grid_sizes, "use_sqrt": use_sqrt}
     return model, val_accuracy
 
+def encode_images(images, model):
+    # Same processing for val and test: SIFT -> nearest visual word -> histogram
+    desc, pos = extract_all(images, model["method"], step=model["step"], dsize=model["dsize"])
+    return bow_histograms(desc, pos, model["kmeans"], model["grid_sizes"], model["use_sqrt"])
 
 def main():
     dataset_name = utils.Dataset.CIFAR_10
