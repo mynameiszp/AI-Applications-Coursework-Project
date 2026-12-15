@@ -1,12 +1,17 @@
 import torch, torchvision
+
+from src import utils
 from src.cnn import engine
 from src.cnn.model_cnn import Net
-from src.cnn.training_cnn import get_transforms, get_dataset_kwargs, Dataset
+from src.cnn.training_cnn import get_transforms, get_dataset_kwargs
+from src.utils import Dataset
 
-CLASSES = ["plane", "car", "bird", "cat", "deer",
-           "dog", "frog", "horse", "ship", "truck"]
+CIFAR10_CLASSES = ["plane", "car", "bird", "cat", "deer", "dog", "frog", "horse", "ship", "truck"]
+ICUB_WORLD_CLASSES = ['book', 'cellphone', 'hairbrush', 'hairclip', 'mouse', 'pencilcase', 'perfume', 'ringbinder', 'sunglasses', 'wallet']
 
 def main():
+    dataset_name = Dataset.ICUB_WORLD
+    classes = get_classes(dataset_name)
     if torch.cuda.is_available():
         device = torch.device("cuda")
     elif torch.backends.mps.is_available():
@@ -14,14 +19,12 @@ def main():
     else:
         device = torch.device("cpu")
 
-    test_set = torchvision.datasets.CIFAR10(
-        root="./data", train=False, download=True,
-        transform=get_transforms("eval"))
+    test_set = utils.load_test_data(dataset_name)
     loader = torch.utils.data.DataLoader(test_set, batch_size=256, shuffle=False)
 
     # Load the trained model
-    model = Net(**get_dataset_kwargs(Dataset.CIFAR_10))
-    model.load_state_dict(torch.load("src/model_weights_cnn.pth", map_location=device))
+    model = Net(**get_dataset_kwargs(dataset_name))
+    model.load_state_dict(torch.load("src/cnn/model_weights_cnn.pth", map_location=device))
     model.to(device)
     model.eval()
 
@@ -39,13 +42,13 @@ def main():
                 confusion[t, p] += 1
 
     print("\nPer-class accuracy:")
-    for i, name in enumerate(CLASSES):
+    for i, name in enumerate(classes):
         acc = confusion[i, i].item() / confusion[i].sum().item()
         print(f"  {name:>6}: {acc:.4f}")
 
     print("\nConfusion matrix (rows = true, cols = predicted):")
-    print("       " + " ".join(f"{c[:5]:>5}" for c in CLASSES))
-    for i, name in enumerate(CLASSES):
+    print("       " + " ".join(f"{c[:5]:>5}" for c in classes))
+    for i, name in enumerate(classes):
         print(f"{name:>6} " + " ".join(f"{v:>5}" for v in confusion[i].tolist()))
 
     # Save confusion matrix as a heatmap image
@@ -56,11 +59,11 @@ def main():
 
     fig, ax = plt.subplots(figsize=(7, 6))
     im = ax.imshow(cm_norm, cmap="Blues", vmin=0, vmax=1)
-    ax.set_xticks(range(10), CLASSES, rotation=45, ha="right")
-    ax.set_yticks(range(10), CLASSES)
+    ax.set_xticks(range(10), classes, rotation=45, ha="right")
+    ax.set_yticks(range(10), classes)
     ax.set_xlabel("Predicted class")
     ax.set_ylabel("True class")
-    ax.set_title(f"CIFAR-10 test confusion matrix (acc = {test_acc:.4f})")
+    ax.set_title(f"{dataset_name} test confusion matrix (acc = {test_acc:.4f})")
 
     # write the count in each cell; white text on dark cells
     for i in range(10):
@@ -72,6 +75,16 @@ def main():
     fig.tight_layout()
     fig.savefig("confusion_matrix.png", dpi=200)
     print("Saved confusion_matrix.png")
+
+def get_classes(dataset_name):
+    match dataset_name:
+        case Dataset.CIFAR_10:
+            return CIFAR10_CLASSES
+        case Dataset.ICUB_WORLD:
+            return ICUB_WORLD_CLASSES
+        case _:
+            return None
+
 
 if __name__ == "__main__":
     main()
