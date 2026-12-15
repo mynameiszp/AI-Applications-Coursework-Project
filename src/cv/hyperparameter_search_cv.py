@@ -7,29 +7,24 @@ def grid_search(dataset_name, dataset, seed):
     steps = [4, 8, 12]
     ks = [100, 500, 2500]
     Cs = [0.1, 1.0, 10.0]
-    classifier = utils.Classifier.LINEAR_SVC   # chosen from the first grid search
+    classifier = utils.Classifier.LINEAR_SVM
 
     results = []
     for step in steps:
         for k in ks:
             for C in Cs:
-                _, val_accuracy = train_model(dataset_name, dataset, method=SIFT_Method.DENSE,
-                                              step=step, k=k, classifier=classifier, C=C, seed=seed)
-                results.append({"method": SIFT_Method.DENSE, "step": step, "k": k,
-                                "C": C, "val_accuracy": val_accuracy})
+                _, val_accuracy = train_model(dataset_name, dataset, method=SIFT_Method.DENSE, step=step, k=k, classifier=classifier, C=C, seed=seed)
+                results.append({"method": SIFT_Method.DENSE, "step": step, "k": k, "C": C, "val_accuracy": val_accuracy})
 
-    # Detector: step is not used, so only vary k and C
     for k in ks:
         for C in Cs:
-            _, val_accuracy = train_model(dataset_name, dataset, method=SIFT_Method.DETECTOR,
-                                          k=k, classifier=classifier, C=C, seed=seed)
-            results.append({"method": SIFT_Method.DETECTOR, "step": None, "k": k,
-                            "C": C, "val_accuracy": val_accuracy})
+            _, val_accuracy = train_model(dataset_name, dataset, method=SIFT_Method.DETECTOR, k=k, classifier=classifier, C=C, seed=seed)
+            results.append({"method": SIFT_Method.DETECTOR, "step": None, "k": k, "C": C, "val_accuracy": val_accuracy})
     return results
 
 
 def plot_accuracy_vs_k(dataset_name, results, C):
-    import matplotlib.pyplot as plt  # imported here so marking doesn't need matplotlib
+    import matplotlib.pyplot as plt
     save_path = f"{dataset_name}_bow_accuracy_vs_k_C{C}.png"
 
     fig, ax = plt.subplots(figsize=(7, 4.5))

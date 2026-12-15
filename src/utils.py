@@ -19,8 +19,8 @@ class SIFT_Method(Enum):
     DETECTOR = 2
 
 class Classifier(Enum):
-    LINEAR_SVC = 1,
-    RBF_SVC = 2,
+    LINEAR_SVM = 1,
+    RBF_SVM = 2,
     KNN = 3,
 
 def load_training_data(dataset_name):

@@ -17,7 +17,7 @@ def train_model(dataset_name,
                 method=SIFT_Method.DENSE,
                 step=8,
                 k=500,
-                classifier=utils.Classifier.LINEAR_SVC,
+                classifier=utils.Classifier.LINEAR_SVM,
                 C=1.0,
                 seed=None,
                 dsize=(64, 64),
@@ -92,7 +92,7 @@ def main():
     training_data = utils.load_training_data(dataset_name)
     val_data = utils.ICubWorld(utils.extract_archives(utils.ICUB_DIR), split="val")
     model, _ = train_model(dataset_name, training_data, val_dataset=val_data,
-                           method=SIFT_Method.DENSE, step=4, k=2500, classifier=utils.Classifier.LINEAR_SVC, seed=42,
+                           method=SIFT_Method.DENSE, step=4, k=2500, classifier=utils.Classifier.LINEAR_SVM, seed=42,
                            use_sqrt=True, C=0.1) #grid_sizes=(1,3)
 
     model_save_path = os.path.join('src', 'cv', f'model_bow_{dataset_name.name}.joblib')

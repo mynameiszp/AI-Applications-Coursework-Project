@@ -1,24 +1,3 @@
-"""
-Hyperparameter search for the CNN defined in training_cnn.py / src/model_cnn.py.
-
-YOU choose the hyperparameters and their values in SEARCH_SPACE below
-(and justify them in the report). This script only runs the experiments
-and records the results so you can analyse and plot them yourself.
-
-Modes:
-  ofat  - one-factor-at-a-time: vary one hyperparameter, keep the rest at BASELINE
-          (3 params x 3 values = 7 unique runs per seed)
-  grid  - full grid: every combination (3 x 3 x 3 = 27 runs per seed)
-
-Usage:
-  python hyperparameter_search.py                      # ofat, settings below
-  python hyperparameter_search.py --mode grid
-  python hyperparameter_search.py --epochs 15 --seeds 42 43 44
-  python hyperparameter_search.py --summary            # only print the results table
-
-Results are appended to hp_results/runs.jsonl (one JSON line per run, incl.
-per-epoch curves). Finished runs are skipped, so you can stop and resume.
-"""
 import argparse
 import itertools
 import json
@@ -29,12 +8,8 @@ import time
 from src.cnn.training_cnn import train_model, get_dataset_kwargs
 from src.utils import load_training_data, Dataset
 
-# ---------------------------------------------------------------------------
-# Settings - edit these
-# ---------------------------------------------------------------------------
 DATASET = Dataset.CIFAR_10
 
-# Values used for every hyperparameter that is not being varied
 BASELINE = {
     "learning_rate": 1e-3,
     "batch_size": 128,
@@ -43,7 +18,6 @@ BASELINE = {
     "dropout": 0.0,
 }
 
-# The hyperparameters to explore and their values (choose and justify your own)
 SEARCH_SPACE = {
     "learning_rate": [5e-4, 1e-3, 5e-3],
     "weight_decay":  [1e-4, 5e-4, 1e-3],
@@ -51,16 +25,12 @@ SEARCH_SPACE = {
 }
 
 SEEDS = [42, 43, 44]
-N_EPOCHS = 70          # shorter than the final run, to keep the search affordable
+N_EPOCHS = 70
 OUT_DIR = "hp_results"
 
-# These keys are passed to Net(**kwargs); everything else goes to train_model()
 MODEL_KWARGS = {"dropout"}
 
-
-# ---------------------------------------------------------------------------
 def build_configs(mode):
-    """Yield (varied_param, config) pairs."""
     if mode == "grid":
         keys = list(SEARCH_SPACE)
         for values in itertools.product(*(SEARCH_SPACE[k] for k in keys)):
@@ -93,9 +63,7 @@ def run_one(data, cfg, seed, n_epochs):
     train_args = {k: v for k, v in cfg.items() if k not in MODEL_KWARGS}
 
     start = time.time()
-    _, train_losses, train_accs, val_losses, val_accs = train_model(
-        DATASET, data, n_epochs=n_epochs, seed=seed,
-        return_state_dict_only=False, kwargs=model_kwargs, **train_args)
+    _, train_losses, train_accs, val_losses, val_accs = train_model(DATASET, data, n_epochs=n_epochs, seed=seed, return_state_dict_only=False, kwargs=model_kwargs, **train_args)
     elapsed = time.time() - start
 
     best_epoch = max(range(len(val_accs)), key=lambda i: val_accs[i])
@@ -104,13 +72,11 @@ def run_one(data, cfg, seed, n_epochs):
         "best_epoch": best_epoch + 1,
         "epochs_run": len(val_accs),
         "train_time_s": round(elapsed, 1),
-        "curves": {"train_loss": train_losses, "train_acc": train_accs,
-                   "val_loss": val_losses, "val_acc": val_accs},
+        "curves": {"train_loss": train_losses, "train_acc": train_accs, "val_loss": val_losses, "val_acc": val_accs},
     }
 
 
 def print_summary(runs):
-    """Mean +/- std of best val accuracy per configuration (over seeds)."""
     if not runs:
         print("No results yet.")
         return
@@ -150,7 +116,6 @@ def main():
 
     done = {run_key(r["cfg"], r["seed"], r["n_epochs"]) for r in runs}
 
-    # Unique configs (in OFAT the baseline appears once per parameter - run it once)
     todo, seen = [], set()
     for varied, cfg in build_configs(args.mode):
         for seed in args.seeds:
@@ -170,8 +135,7 @@ def main():
     for i, (varied, cfg, seed) in enumerate(todo, 1):
         print(f"\n=== Run {i}/{len(todo)} | varied: {varied} | seed {seed} | {cfg} ===")
         result = run_one(data, cfg, seed, args.epochs)
-        record = {"mode": args.mode, "varied": varied, "cfg": cfg,
-                  "seed": seed, "n_epochs": args.epochs, **result}
+        record = {"mode": args.mode, "varied": varied, "cfg": cfg, "seed": seed, "n_epochs": args.epochs, **result}
         with open(out_path, "a") as f:
             f.write(json.dumps(record) + "\n")
         runs.append(record)

@@ -81,9 +81,9 @@ def bow_histograms(desc_list, pos_list, kmeans, grid_sizes=(1,), use_sqrt=True):
 
 def make_classifier(name, C=1.0):   # HYPERPARAMETER name, C
     match name:
-        case utils.Classifier.LINEAR_SVC:
+        case utils.Classifier.LINEAR_SVM:
             return LinearSVC(C=C, max_iter=5000, random_state=SEED)
-        case utils.Classifier.RBF_SVC:
+        case utils.Classifier.RBF_SVM:
             return SVC(kernel="rbf", C=C, gamma="scale", random_state=SEED)
         case utils.Classifier.KNN:
             return KNeighborsClassifier(n_neighbors=5)

@@ -43,15 +43,15 @@ def train_model(dataset_name,
         val_size = len(dataset) - train_size
         train_split, val_split = torch.utils.data.random_split(dataset, [train_size, val_size])
         # Datasets with transforms
-        train_data = engine.SubsetWithTransform(dataset, train_split.indices, get_transforms('train'))
-        val_data = engine.SubsetWithTransform(dataset, val_split.indices, get_transforms('eval'))
-        train_eval_data = engine.SubsetWithTransform(dataset, train_split.indices, get_transforms('eval'))
+        train_data = engine.SubsetWithTransform(dataset, train_split.indices, get_transforms('train', dataset_name=dataset_name))
+        val_data = engine.SubsetWithTransform(dataset, val_split.indices, get_transforms('eval', dataset_name=dataset_name))
+        train_eval_data = engine.SubsetWithTransform(dataset, train_split.indices, get_transforms('eval', dataset_name=dataset_name))
     else:  # iCub: split by object
         all_idx = list(range(len(dataset)))
-        train_data = engine.SubsetWithTransform(dataset, all_idx, get_transforms('train', image_size))
-        train_eval_data = engine.SubsetWithTransform(dataset, all_idx, get_transforms('eval', image_size))
+        train_data = engine.SubsetWithTransform(dataset, all_idx, get_transforms('train', image_size, dataset_name=dataset_name))
+        train_eval_data = engine.SubsetWithTransform(dataset, all_idx, get_transforms('eval', image_size, dataset_name=dataset_name))
         val_data = engine.SubsetWithTransform(val_dataset, list(range(len(val_dataset))),
-                                              get_transforms('eval', image_size))
+                                              get_transforms('eval', image_size, dataset_name=dataset_name))
 
     # Dataloaders
     train_loader = torch.utils.data.DataLoader(train_data, batch_size=batch_size, shuffle=True, num_workers=2, persistent_workers=True)
