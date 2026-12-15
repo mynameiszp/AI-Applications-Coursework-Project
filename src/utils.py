@@ -157,3 +157,9 @@ class ICubWorld(TorchDataset):
         if self.transform:
             img = self.transform(img)
         return img, label
+
+def to_numpy(dataset, size):
+    """PIL dataset -> (N, H, W, 3) uint8 array + labels, resized once on load."""
+    X = np.stack([np.array(img.convert("RGB").resize(size)) for img, _ in dataset])
+    y = np.array(dataset.targets)
+    return X, y

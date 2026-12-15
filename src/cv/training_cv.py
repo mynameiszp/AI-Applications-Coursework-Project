@@ -13,6 +13,7 @@ from src.utils import SIFT_Method
 
 def train_model(dataset_name,
                 dataset,
+                val_dataset=None,
                 method=SIFT_Method.DENSE,
                 step=8,
                 k=500,
@@ -26,17 +27,21 @@ def train_model(dataset_name,
     if seed is not None:
         engine.set_seed(seed)
 
-    subset = utils.get_subset(dataset, images_per_class=5000, seed=seed)
-    train_size = int(0.8 * len(subset))
-    val_size = len(subset) - train_size
-    train_split, val_split = torch.utils.data.random_split(subset, [train_size, val_size])
+    if val_dataset is None:            # CIFAR: keep your existing code
+        subset = utils.get_subset(dataset, images_per_class=5000, seed=seed)
+        train_size = int(0.8 * len(subset))
+        val_size = len(subset) - train_size
+        train_split, val_split = torch.utils.data.random_split(subset, [train_size, val_size])
 
-    subset_idx = np.array(subset.indices)
-    train_idx = subset_idx[train_split.indices]
-    val_idx = subset_idx[val_split.indices]
-    X_all, y_all = dataset.data, np.array(dataset.targets)
-    X_train, y_train = X_all[train_idx], y_all[train_idx]
-    X_val, y_val = X_all[val_idx], y_all[val_idx]
+        subset_idx = np.array(subset.indices)
+        train_idx = subset_idx[train_split.indices]
+        val_idx = subset_idx[val_split.indices]
+        X_all, y_all = dataset.data, np.array(dataset.targets)
+        X_train, y_train = X_all[train_idx], y_all[train_idx]
+        X_val, y_val = X_all[val_idx], y_all[val_idx]
+    else:                              # iCub: split by object
+        X_train, y_train = utils.to_numpy(dataset, dsize)
+        X_val, y_val = utils.to_numpy(val_dataset, dsize)
 
     start = time.time()
 
@@ -83,13 +88,14 @@ def encode_images(images, model):
     return bow_histograms(desc, pos, model["kmeans"], model["grid_sizes"], model["use_sqrt"])
 
 def main():
-    dataset_name = utils.Dataset.CIFAR_10
+    dataset_name = utils.Dataset.ICUB_WORLD
     training_data = utils.load_training_data(dataset_name)
-    model, _ = train_model(dataset_name, training_data,
+    val_data = utils.ICubWorld(utils.extract_archives(utils.ICUB_DIR), split="val")
+    model, _ = train_model(dataset_name, training_data, val_dataset=val_data,
                            method=SIFT_Method.DENSE, step=4, k=2500, classifier=utils.Classifier.LINEAR_SVC, seed=42,
                            use_sqrt=True, C=0.1) #grid_sizes=(1,3)
 
-    model_save_path = os.path.join('src', 'cv', 'model_bow.joblib')
+    model_save_path = os.path.join('src', 'cv', f'model_bow_{dataset_name.name}.joblib')
     joblib.dump(model, model_save_path)
     print(f"Saved {model_save_path}")
 
