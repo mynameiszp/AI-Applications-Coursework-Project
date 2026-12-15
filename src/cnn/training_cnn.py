@@ -127,12 +127,14 @@ def train_model(dataset_name,
         return model.state_dict()
     return model.state_dict(), train_losses, train_accuracies, val_losses, val_accuracies
 
+NORM_STATS = {
+    utils.Dataset.CIFAR_10:   ((0.4914, 0.4822, 0.4465), (0.2470, 0.2435, 0.2616)),
+    utils.Dataset.ICUB_WORLD: ((0.3446, 0.3087, 0.2760), (0.2520, 0.2292, 0.2081)),
+}
 
-def get_transforms(mode='train', image_size=32,mean=(0.3446, 0.3087, 0.2760), std=(0.2520, 0.2292, 0.2081)):
-    norm = torchvision.transforms.Normalize((0.4914, 0.4822, 0.4465),
-                                            (0.2470, 0.2435, 0.2616))
-
+def get_transforms(mode='train', image_size=32, dataset_name=utils.Dataset.CIFAR_10):
     T = torchvision.transforms
+    mean, std = NORM_STATS[dataset_name]
     norm = T.Normalize(mean, std)
     resize = T.Resize((image_size, image_size))
     if mode == 'train':
@@ -140,8 +142,7 @@ def get_transforms(mode='train', image_size=32,mean=(0.3446, 0.3087, 0.2760), st
                           T.RandomHorizontalFlip(), T.ToTensor(), norm, T.RandomErasing(p=0.5)])
     elif mode == 'eval':
         return T.Compose([resize, T.ToTensor(), norm])
-    else:
-        raise ValueError(f"Unknown mode {mode} for transforms, must be 'train' or 'eval'.")
+    raise ValueError(f"Unknown mode {mode} for transforms, must be 'train' or 'eval'.")
 
 def get_dataset_kwargs(dataset_name):
     match dataset_name:
@@ -177,14 +178,24 @@ def plot_accuracy(dataset_name, train_accuracies, val_accuracies):
     fig.savefig(save_path, dpi=200)
     print(f"Saved {save_path}")
 
+ICUB_IMAGE_SIZE = 64
+
 def main():
     dataset_name = utils.Dataset.ICUB_WORLD
     training_data = utils.load_training_data(dataset_name)
-    print(training_data.classes, len(training_data))
-    model_weights, train_losses, train_accs, val_losses, val_accs = train_model(dataset_name, training_data, n_epochs=100, seed=42, return_state_dict_only=False, kwargs=get_dataset_kwargs(dataset_name))
+
+    val_data, image_size = None, 32
+    if dataset_name == utils.Dataset.ICUB_WORLD:
+        val_data = utils.ICubWorld(utils.extract_archives(utils.ICUB_DIR), split="val")
+        image_size = ICUB_IMAGE_SIZE
+
+    print(training_data.classes, len(training_data), "val:", len(val_data) if val_data else "random split")
+    model_weights, train_losses, train_accs, val_losses, val_accs = train_model(
+        dataset_name, training_data, n_epochs=100, seed=42, return_state_dict_only=False,
+        kwargs=get_dataset_kwargs(dataset_name), val_dataset=val_data, image_size=image_size)
     plot_accuracy(dataset_name, train_accs, val_accs)
 
-    model_save_path = os.path.join('src/cnn', 'model_weights_cnn.pth')
+    model_save_path = os.path.join('src/cnn', f'model_weights_cnn_{dataset_name.name}.pth')
     torch.save(model_weights, f=model_save_path)
 
 if __name__ == "__main__":
