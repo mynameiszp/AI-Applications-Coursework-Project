@@ -17,7 +17,9 @@ def train_model(dataset_name,
                 return_state_dict_only=True,
                 kwargs=None,
                 weight_decay=5e-4,
-                label_smoothing=0.1):
+                label_smoothing=0.1,
+                val_dataset=None,
+                image_size=32):
     if kwargs is None:
         kwargs = {}
 
@@ -35,15 +37,21 @@ def train_model(dataset_name,
     images_per_class = 5000
     dataset = utils.get_subset(dataset, images_per_class=images_per_class, seed=seed)
 
-    # Create train-val split
-    train_size = int(0.8 * len(dataset))
-    val_size = len(dataset) - train_size
-    train_split, val_split = torch.utils.data.random_split(dataset, [train_size, val_size])
-
-    # Datasets with transforms
-    train_data = engine.SubsetWithTransform(dataset, train_split.indices, get_transforms('train'))
-    val_data = engine.SubsetWithTransform(dataset, val_split.indices, get_transforms('eval'))
-    train_eval_data = engine.SubsetWithTransform(dataset, train_split.indices, get_transforms('eval'))
+    if val_dataset is None:
+        # Create train-val split
+        train_size = int(0.8 * len(dataset))
+        val_size = len(dataset) - train_size
+        train_split, val_split = torch.utils.data.random_split(dataset, [train_size, val_size])
+        # Datasets with transforms
+        train_data = engine.SubsetWithTransform(dataset, train_split.indices, get_transforms('train'))
+        val_data = engine.SubsetWithTransform(dataset, val_split.indices, get_transforms('eval'))
+        train_eval_data = engine.SubsetWithTransform(dataset, train_split.indices, get_transforms('eval'))
+    else:  # iCub: split by object
+        all_idx = list(range(len(dataset)))
+        train_data = engine.SubsetWithTransform(dataset, all_idx, get_transforms('train', image_size))
+        train_eval_data = engine.SubsetWithTransform(dataset, all_idx, get_transforms('eval', image_size))
+        val_data = engine.SubsetWithTransform(val_dataset, list(range(len(val_dataset))),
+                                              get_transforms('eval', image_size))
 
     # Dataloaders
     train_loader = torch.utils.data.DataLoader(train_data, batch_size=batch_size, shuffle=True, num_workers=2, persistent_workers=True)
@@ -120,32 +128,27 @@ def train_model(dataset_name,
     return model.state_dict(), train_losses, train_accuracies, val_losses, val_accuracies
 
 
-def get_transforms(mode='train'):
+def get_transforms(mode='train', image_size=32,mean=(0.3446, 0.3087, 0.2760), std=(0.2520, 0.2292, 0.2081)):
     norm = torchvision.transforms.Normalize((0.4914, 0.4822, 0.4465),
                                             (0.2470, 0.2435, 0.2616))
 
+    T = torchvision.transforms
+    norm = T.Normalize(mean, std)
+    resize = T.Resize((image_size, image_size))
     if mode == 'train':
-        tfs = torchvision.transforms.Compose([
-            torchvision.transforms.RandomCrop(32, padding=4),
-            torchvision.transforms.RandomHorizontalFlip(),
-            torchvision.transforms.ToTensor(),
-            norm,
-            torchvision.transforms.RandomErasing(p=0.5),
-        ])
+        return T.Compose([resize, T.RandomCrop(image_size, padding=image_size // 8),
+                          T.RandomHorizontalFlip(), T.ToTensor(), norm, T.RandomErasing(p=0.5)])
     elif mode == 'eval':
-        tfs = torchvision.transforms.Compose([
-            torchvision.transforms.ToTensor(),
-            norm,
-        ])
+        return T.Compose([resize, T.ToTensor(), norm])
     else:
         raise ValueError(f"Unknown mode {mode} for transforms, must be 'train' or 'eval'.")
-    return tfs
 
 def get_dataset_kwargs(dataset_name):
     match dataset_name:
         case utils.Dataset.CIFAR_10:
             return {"input_channels": 3, "num_classes": 10}
-        # TODO: add Dataset.ICUB_WORLD later
+        case utils.Dataset.ICUB_WORLD:
+            return {"input_channels": 3, "num_classes": 10}
     return None
 
 def plot_accuracy(dataset_name, train_accuracies, val_accuracies):
@@ -175,8 +178,9 @@ def plot_accuracy(dataset_name, train_accuracies, val_accuracies):
     print(f"Saved {save_path}")
 
 def main():
-    dataset_name = utils.Dataset.CIFAR_10
+    dataset_name = utils.Dataset.ICUB_WORLD
     training_data = utils.load_training_data(dataset_name)
+    print(training_data.classes, len(training_data))
     model_weights, train_losses, train_accs, val_losses, val_accs = train_model(dataset_name, training_data, n_epochs=100, seed=42, return_state_dict_only=False, kwargs=get_dataset_kwargs(dataset_name))
     plot_accuracy(dataset_name, train_accs, val_accs)
 
