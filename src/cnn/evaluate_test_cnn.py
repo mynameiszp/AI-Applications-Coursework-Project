@@ -19,8 +19,12 @@ def main():
     else:
         device = torch.device("cpu")
 
+    IMAGE_SIZE = 64
     test_set = utils.load_test_data(dataset_name)
-    loader = torch.utils.data.DataLoader(test_set, batch_size=256, shuffle=False)
+    test_data = engine.SubsetWithTransform(
+        test_set, list(range(len(test_set))), get_transforms('eval', IMAGE_SIZE)
+    )
+    loader = torch.utils.data.DataLoader(test_data, batch_size=256, shuffle=False)
 
     # Load the trained model
     model = Net(**get_dataset_kwargs(dataset_name))
