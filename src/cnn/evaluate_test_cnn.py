@@ -1,7 +1,8 @@
 import torch, torchvision
 from src.cnn import engine
 from src.cnn.model_cnn import Net
-from src.cnn.training_cnn import get_transforms, get_dataset_kwargs, Dataset
+from src.cnn.training_cnn import get_transforms, get_dataset_kwargs
+from src.utils import Dataset
 
 CLASSES = ["plane", "car", "bird", "cat", "deer",
            "dog", "frog", "horse", "ship", "truck"]
@@ -21,7 +22,7 @@ def main():
 
     # Load the trained model
     model = Net(**get_dataset_kwargs(Dataset.CIFAR_10))
-    model.load_state_dict(torch.load("src/model_weights_cnn.pth", map_location=device))
+    model.load_state_dict(torch.load("src/cnn/model_weights_cnn.pth", map_location=device))
     model.to(device)
     model.eval()
 
@@ -48,7 +49,7 @@ def main():
     for i, name in enumerate(CLASSES):
         print(f"{name:>6} " + " ".join(f"{v:>5}" for v in confusion[i].tolist()))
 
-    # Save confusion matrix as a heatmap image
+    # Save confusion matrix as a heatmap image (row-normalised, same style as BoW)
     import matplotlib.pyplot as plt
 
     cm = confusion.numpy()
@@ -56,19 +57,16 @@ def main():
 
     fig, ax = plt.subplots(figsize=(7, 6))
     im = ax.imshow(cm_norm, cmap="Blues", vmin=0, vmax=1)
-    ax.set_xticks(range(10), CLASSES, rotation=45, ha="right")
-    ax.set_yticks(range(10), CLASSES)
+    ax.set_xticks(range(len(CLASSES)), CLASSES, rotation=45, ha="right")
+    ax.set_yticks(range(len(CLASSES)), CLASSES)
+    for i in range(len(CLASSES)):
+        for j in range(len(CLASSES)):
+            ax.text(j, i, f"{cm_norm[i, j]:.2f}", ha="center", va="center", fontsize=7,
+                    color="white" if cm_norm[i, j] > 0.5 else "black")
     ax.set_xlabel("Predicted class")
     ax.set_ylabel("True class")
-    ax.set_title(f"CIFAR-10 test confusion matrix (acc = {test_acc:.4f})")
-
-    # write the count in each cell; white text on dark cells
-    for i in range(10):
-        for j in range(10):
-            ax.text(j, i, cm[i, j], ha="center", va="center", fontsize=8,
-                    color="white" if cm_norm[i, j] > 0.5 else "black")
-
-    fig.colorbar(im, ax=ax, label="Fraction of true class")
+    ax.set_title("CIFAR-10 CNN test confusion matrix")
+    fig.colorbar(im, ax=ax)
     fig.tight_layout()
     fig.savefig("confusion_matrix.png", dpi=200)
     print("Saved confusion_matrix.png")

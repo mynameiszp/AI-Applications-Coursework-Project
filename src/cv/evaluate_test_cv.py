@@ -24,7 +24,7 @@ def plot_confusion_matrix(confusion, save_path="bow_confusion_matrix.png"):
                     color="white" if norm[i, j] > 0.5 else "black")
     ax.set_xlabel("Predicted class")
     ax.set_ylabel("True class")
-    ax.set_title("BoW test confusion matrix (row-normalised)")
+    ax.set_title("CIFAR-10 BoW test confusion matrix")
     fig.colorbar(im, ax=ax)
     fig.tight_layout()
     fig.savefig(save_path, dpi=200)
